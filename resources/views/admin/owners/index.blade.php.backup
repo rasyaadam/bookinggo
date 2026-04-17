@@ -1,0 +1,208 @@
+@extends('layouts.admin')
+
+@section('title', 'Kelola Owner')
+
+@push('styles')
+<style>
+    .sortable:hover {
+        cursor: pointer;
+        background-color: #f9fafb;
+    }
+    .sortable .sort-icon {
+        display: none;
+    }
+    .sortable:hover .sort-icon {
+        display: inline-block;
+    }
+</style>
+@endpush
+
+@section('content')
+<div x-data="{ 
+    addEditModal: { open: false, title: 'Tambah Owner', data: {} },
+    viewModal: { open: false, data: {} },
+    deleteModal: { open: false, id: null },
+    bulkActionsOpen: false,
+    checkedRows: []
+}">
+    <!-- Header -->
+    <div class="mb-6">
+        <h1 class="text-3xl font-bold text-slate-800">Kelola Owner</h1>
+        <p class="text-slate-600 mt-1">Manajemen pengguna dengan role owner.</p>
+    </div>
+    
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+            <h4 class="text-slate-500 font-medium">Total Owners</h4>
+            <p class="text-3xl font-bold text-slate-800 mt-2">10 <span class="text-sm text-emerald-500 font-semibold ml-2">+5%</span></p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+            <h4 class="text-slate-500 font-medium">Active Owners</h4>
+            <p class="text-3xl font-bold text-slate-800 mt-2">8 <span class="bg-emerald-100 text-emerald-800 text-xs font-semibold ml-2 px-2.5 py-0.5 rounded-full">ACTIVE</span></p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+            <h4 class="text-slate-500 font-medium">Inactive Owners</h4>
+            <p class="text-3xl font-bold text-slate-800 mt-2">2 <span class="bg-rose-100 text-rose-800 text-xs font-semibold ml-2 px-2.5 py-0.5 rounded-full">INACTIVE</span></p>
+        </div>
+        <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100">
+            <h4 class="text-slate-500 font-medium">Total Lapangan Dimiliki</h4>
+            <p class="text-3xl font-bold text-slate-800 mt-2">25</p>
+        </div>
+    </div>
+  
+    <!-- Action Bar -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-6">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="relative w-full md:w-1/3">
+                <input id="search" type="text" class="w-full pl-4 pr-10 py-2 border rounded-lg" placeholder="Cari owner...">
+                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                    <svg class="h-5 w-5 text-gray-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"></path></svg>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 w-full md:w-auto">
+                <select class="border-gray-300 rounded-lg shadow-sm w-full md:w-auto">
+                    <option>Semua Status</option>
+                    <option>Active</option>
+                    <option>Inactive</option>
+                </select>
+                <div class="hidden md:flex items-center gap-2">
+                    <button class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-2.5 px-4 rounded-lg shadow-sm">Export PDF</button>
+                    <button class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-2.5 px-4 rounded-lg shadow-sm">Export Excel</button>
+                </div>
+                <button @click="addEditModal.title = 'Tambah Owner'; addEditModal.open = true" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-4 rounded-lg shadow-sm flex items-center gap-2 w-full md:w-auto justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path></svg>
+                    Tambah Owner
+                </button>
+            </div>
+        </div>
+    </div>
+  
+    <!-- Data Table -->
+    <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="p-4"><input type="checkbox" class="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"></th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Nama Owner</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Kontak</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Jumlah Lapangan</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status</th>
+                        <th class="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider sortable">Tanggal Bergabung <span class="sort-icon">↕️</span></th>
+                        <th class="px-6 py-3 text-right text-xs font-medium text-slate-500 uppercase tracking-wider">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="bg-white divide-y divide-gray-200">
+                    @php
+                        $owners = [
+                            ['id' => 1, 'name' => 'Rasyia', 'email' => 'rasyia@email.com', 'phone' => '081234567890', 'venues_count' => 5, 'status' => 'active', 'joined_at' => '2024-01-15'],
+                            ['id' => 2, 'name' => 'Budi Santoso', 'email' => 'budi.s@email.com', 'phone' => '081234567891', 'venues_count' => 2, 'status' => 'active', 'joined_at' => '2024-02-20'],
+                            ['id' => 3, 'name' => 'Citra Lestari', 'email' => 'citra.l@email.com', 'phone' => '081234567892', 'venues_count' => 8, 'status' => 'inactive', 'joined_at' => '2024-03-10'],
+                            ['id' => 4, 'name' => 'Doni Firmansyah', 'email' => 'doni.f@email.com', 'phone' => '081234567893', 'venues_count' => 3, 'status' => 'active', 'joined_at' => '2023-12-01'],
+                        ];
+                    @endphp
+                    @foreach($owners as $owner)
+                    <tr class="hover:bg-slate-50 transition duration-150">
+                        <td class="p-4"><input type="checkbox" class="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"></td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="flex items-center">
+                                <div class="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-semibold">
+                                    {{ substr($owner['name'], 0, 1) }}
+                                </div>
+                                <span class="ml-3 font-medium text-slate-800">{{ $owner['name'] }}</span>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500">
+                            <div>{{ $owner['email'] }}</div>
+                            <div class="text-xs">{{ $owner['phone'] }}</div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <div class="text-sm text-slate-500">{{ $owner['venues_count'] }} Lapangan</div>
+                            <div class="w-full bg-gray-200 rounded-full h-2 mt-1">
+                                <div class="bg-indigo-600 h-2 rounded-full" style="width: {{ $owner['venues_count'] * 10 }}%"></div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" class="sr-only peer" {{ $owner['status'] == 'active' ? 'checked' : '' }}>
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                            </label>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-slate-500">{{ \Carbon\Carbon::parse($owner['joined_at'])->format('d M Y') }}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                            <a href="#" @click.prevent="viewModal.open = true" class="text-slate-600 hover:text-indigo-600">View</a>
+                            <a href="#" @click.prevent="addEditModal.title = 'Edit Owner'; addEditModal.open = true" class="text-slate-600 hover:text-indigo-600 ml-4">Edit</a>
+                            <a href="#" @click.prevent="deleteModal.id = {{ $owner['id'] }}; deleteModal.open = true" class="text-rose-500 hover:text-rose-700 ml-4">Hapus</a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        <div class="p-4 bg-white border-t">{{-- Pagination links here --}}</div>
+    </div>
+
+    <!-- Modal Tambah/Edit Owner -->
+    <div x-show="addEditModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" x-cloak>
+        <div @click.away="addEditModal.open = false" class="bg-white rounded-lg shadow-xl p-6 w-full max-w-md">
+            <h3 class="text-xl font-semibold text-slate-800" x-text="addEditModal.title"></h3>
+            <div class="mt-4 space-y-4">
+                <input type="text" placeholder="Nama" class="w-full border-gray-300 rounded-lg">
+                <input type="email" placeholder="Email" class="w-full border-gray-300 rounded-lg">
+                <input type="password" placeholder="Password (kosongkan jika tidak diubah)" class="w-full border-gray-300 rounded-lg">
+                <input type="tel" placeholder="Telepon" class="w-full border-gray-300 rounded-lg">
+                <textarea placeholder="Alamat" class="w-full border-gray-300 rounded-lg"></textarea>
+            </div>
+            <div class="mt-6 flex justify-end space-x-4">
+                <button @click="addEditModal.open = false" class="bg-gray-200 text-gray-700 rounded-lg px-4 py-2.5 font-medium">Batal</button>
+                <button class="bg-indigo-600 text-white rounded-lg px-4 py-2.5 font-medium">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Detail Owner -->
+    <div x-show="viewModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" x-cloak>
+        <div @click.away="viewModal.open = false" class="bg-white rounded-lg shadow-xl p-6 w-full max-w-lg">
+            <h3 class="text-xl font-semibold text-slate-800 mb-4">Detail Owner</h3>
+            {{-- Detail content here --}}
+            <p>Informasi detail owner, list lapangan, dan statistik booking akan ditampilkan di sini.</p>
+            <div class="mt-6 flex justify-end">
+                <button @click="viewModal.open = false" class="bg-gray-200 text-gray-700 rounded-lg px-4 py-2.5 font-medium">Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Konfirmasi Hapus -->
+    <div x-show="deleteModal.open" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50" x-cloak>
+        <div @click.away="deleteModal.open = false" class="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
+            <h3 class="text-xl font-semibold text-slate-800">Konfirmasi Hapus</h3>
+            <p class="mt-2 text-slate-600">Apakah Anda yakin ingin menghapus owner ini? Tindakan ini tidak dapat dibatalkan.</p>
+            <div class="mt-6 flex justify-end space-x-4">
+                <button @click="deleteModal.open = false" class="bg-gray-200 text-gray-700 rounded-lg px-4 py-2.5 font-medium">Batal</button>
+                <button class="bg-rose-600 text-white rounded-lg px-4 py-2.5 font-medium">Ya, Hapus</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+@endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Real-time search dengan delay 300ms
+        let searchTimeout;
+        const searchInput = document.getElementById('search');
+        if(searchInput) {
+            searchInput.addEventListener('input', function(e) {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(() => {
+                    console.log('Mencari untuk:', e.target.value);
+                    // Tambahkan AJAX call untuk filter data tabel di sini
+                }, 300);
+            });
+        }
+    });
+</script>
+@endpush

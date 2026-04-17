@@ -1,0 +1,195 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Lapangan;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AdminFieldVerificationTest extends TestCase
+{
+    use RefreshDatabase; // Use RefreshDatabase to ensure a clean database for each test
+
+    protected User $adminUser;
+
+    protected User $ownerUser;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Create an admin user for testing
+        $this->adminUser = User::factory()->create([
+            'name' => 'Admin User',
+            'email' => 'admin@test.com',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+            'status' => true,
+        ]);
+
+        // Create an owner user for associating lapangans
+        $this->ownerUser = User::factory()->create([
+            'name' => 'Owner User',
+            'email' => 'owner@test.com',
+            'password' => bcrypt('password'),
+            'role' => 'owner',
+            'status' => true,
+        ]);
+    }
+
+    // /** @test */
+    // public function only_admin_can_access_field_verification_pages()
+    // {
+    //     // Attempt to access without authentication
+    //     $this->get(route('admin.fields.pending'))->assertRedirect('/login');
+
+    //     // Attempt to access as a regular user (not admin)
+    //     $user = User::factory()->create(['role' => 'pelanggan']);
+    //     $this->actingAs($user)->get(route('admin.fields.pending'))->assertStatus(302);
+    //     $this->actingAs($user)->get(route('admin.fields.pending'))->assertRedirect('/'); // Default redirect for unauthorized
+
+    //     // Attempt to access as owner
+    //     $this->actingAs($this->ownerUser)->get(route('admin.fields.pending'))->assertStatus(302);
+    //     $this->actingAs($this->ownerUser)->get(route('admin.fields.pending'))->assertRedirect('/owner/dashboard');
+    // }
+
+    /** @test */
+    public function admin_can_view_pending_fields()
+    {
+        $pendingField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+        $approvedField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'approved']);
+
+        $response = $this->actingAs($this->adminUser)->get(route('admin.fields.pending'));
+
+        $response->assertStatus(200);
+        $response->assertSee($pendingField->name);
+        $response->assertDontSee($approvedField->name);
+    }
+
+    /** @test */
+    public function admin_can_view_verified_fields()
+    {
+        $pendingField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+        $approvedField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'approved']);
+
+        $response = $this->actingAs($this->adminUser)->get(route('admin.fields.verified'));
+
+        $response->assertStatus(200);
+        $response->assertSee($approvedField->name);
+        $response->assertDontSee($pendingField->name);
+    }
+
+    /** @test */
+    public function admin_can_view_rejected_fields()
+    {
+        $rejectedField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'rejected']);
+        $pendingField = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+
+        $response = $this->actingAs($this->adminUser)->get(route('admin.fields.rejected'));
+
+        $response->assertStatus(200);
+        $response->assertSee($rejectedField->name);
+        $response->assertDontSee($pendingField->name);
+    }
+
+    /** @test */
+    public function admin_can_view_field_detail()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+
+        $response = $this->actingAs($this->adminUser)->get(route('admin.fields.show', $field));
+
+        $response->assertStatus(200);
+        $response->assertSee($field->name);
+        $response->assertSee($field->owner->name);
+        $response->assertSee('Pending'); // Check for status display
+    }
+
+    /** @test */
+    public function admin_can_approve_a_field()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+
+        $response = $this->actingAs($this->adminUser)
+            ->post(route('admin.fields.approve', $field));
+
+        $response->assertRedirect(route('admin.fields.pending'));
+        $response->assertSessionHas('success', 'Lapangan berhasil disetujui.');
+        $this->assertDatabaseHas('lapangans', [
+            'id' => $field->id,
+            'status' => 'approved',
+        ]);
+        $this->assertNotNull(Lapangan::find($field->id)->verified_at);
+    }
+
+    /** @test */
+    public function admin_cannot_approve_non_pending_field()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'approved']); // Already approved
+
+        $response = $this->actingAs($this->adminUser)
+            ->post(route('admin.fields.approve', $field));
+
+        $response->assertSessionHas('error', 'Lapangan tidak dalam status pending.');
+        $this->assertDatabaseHas('lapangans', [
+            'id' => $field->id,
+            'status' => 'approved', // Status should not change
+        ]);
+    }
+
+    /** @test */
+    public function admin_can_reject_a_field()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+        $rejectionReason = 'Dokumen tidak lengkap.';
+
+        $response = $this->actingAs($this->adminUser)
+            ->post(route('admin.fields.reject', $field), [
+                'rejection_reason' => $rejectionReason,
+            ]);
+
+        $response->assertRedirect(route('admin.fields.pending'));
+        $response->assertSessionHas('success', 'Lapangan berhasil ditolak.');
+        $this->assertDatabaseHas('lapangans', [
+            'id' => $field->id,
+            'status' => 'rejected',
+            'rejection_reason' => $rejectionReason,
+        ]);
+        $this->assertNotNull(Lapangan::find($field->id)->verified_at);
+    }
+
+    /** @test */
+    public function admin_cannot_reject_non_pending_field()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'approved']); // Already approved
+
+        $response = $this->actingAs($this->adminUser)
+            ->post(route('admin.fields.reject', $field), [
+                'rejection_reason' => 'Invalid reason.',
+            ]);
+
+        $response->assertSessionHas('error', 'Lapangan tidak dalam status pending.');
+        $this->assertDatabaseHas('lapangans', [
+            'id' => $field->id,
+            'status' => 'approved', // Status should not change
+        ]);
+    }
+
+    /** @test */
+    public function rejection_requires_a_reason()
+    {
+        $field = Lapangan::factory()->create(['owner_id' => $this->ownerUser->id, 'status' => 'pending']);
+
+        $response = $this->actingAs($this->adminUser)
+            ->post(route('admin.fields.reject', $field), [
+                'rejection_reason' => '', // Empty reason
+            ]);
+
+        $response->assertSessionHasErrors('rejection_reason');
+        $this->assertDatabaseHas('lapangans', [
+            'id' => $field->id,
+            'status' => 'pending', // Status should not change
+        ]);
+    }
+}
